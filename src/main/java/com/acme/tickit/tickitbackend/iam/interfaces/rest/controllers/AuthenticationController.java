@@ -12,8 +12,7 @@ import com.acme.tickit.tickitbackend.iam.interfaces.rest.transform.CreateUserCom
 import com.acme.tickit.tickitbackend.iam.interfaces.rest.transform.SignInCommandFromResourceAssembler;
 import com.acme.tickit.tickitbackend.iam.interfaces.rest.transform.UserResourceFromEntityAssembler;
 import com.acme.tickit.tickitbackend.shared.application.external.ImageStorageService;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Encoding;

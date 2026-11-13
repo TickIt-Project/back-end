@@ -5,7 +5,7 @@ import com.acme.tickit.tickitbackend.iam.infrastructure.hashing.bcrypt.BCryptHas
 import com.acme.tickit.tickitbackend.iam.infrastructure.tokens.jwt.BearerTokenService;
 import com.acme.tickit.tickitbackend.iam.infrastructure.authorization.sfs.filters.SignInJsonBodyFilter;
 import com.acme.tickit.tickitbackend.shared.infrastructure.exceptions.ApiError;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -72,8 +72,7 @@ public class WebSecurityConfiguration {
      */
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
-        var authenticationProvider = new DaoAuthenticationProvider();
-        authenticationProvider.setUserDetailsService(userDetailsService);
+        var authenticationProvider = new DaoAuthenticationProvider(userDetailsService);
         authenticationProvider.setPasswordEncoder(hashingService);
         return authenticationProvider;
     }
@@ -96,7 +95,7 @@ public class WebSecurityConfiguration {
      */
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.cors(configurer -> configurer.configurationSource(_ -> {
+        http.cors(configurer -> configurer.configurationSource(request -> {
             var cors = new CorsConfiguration();
             cors.setAllowedOrigins(List.of("*"));
             cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));

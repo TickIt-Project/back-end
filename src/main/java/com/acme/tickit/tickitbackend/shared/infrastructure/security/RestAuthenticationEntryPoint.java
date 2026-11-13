@@ -1,7 +1,7 @@
 package com.acme.tickit.tickitbackend.shared.infrastructure.security;
 
 import com.acme.tickit.tickitbackend.shared.infrastructure.exceptions.ApiError;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
