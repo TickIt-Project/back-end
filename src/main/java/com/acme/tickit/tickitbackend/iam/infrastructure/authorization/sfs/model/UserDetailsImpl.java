@@ -9,6 +9,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.UUID;
 
 /**
  * This class is responsible for providing the user details to the Spring Security framework.
@@ -19,6 +20,7 @@ import java.util.Collections;
 @EqualsAndHashCode
 public class UserDetailsImpl implements UserDetails {
 
+    private final UUID userId;
     private final String email;
     @JsonIgnore
     private final String password;
@@ -33,7 +35,8 @@ public class UserDetailsImpl implements UserDetails {
      * @param email The email.
      * @param password The password.
      */
-    public UserDetailsImpl(String email, String password, Collection<? extends GrantedAuthority> authorities) {
+    public UserDetailsImpl(UUID userId, String email, String password, Collection<? extends GrantedAuthority> authorities) {
+        this.userId = userId;
         this.email = email;
         this.password = password;
         this.authorities = authorities;
@@ -53,6 +56,7 @@ public class UserDetailsImpl implements UserDetails {
         // As we don't need roles, return an empty list of authorities
         Collection<GrantedAuthority> authorities = Collections.emptyList();  // No authorities are assigned
         return new UserDetailsImpl(
+                user.getId(),
                 user.getPersonalData().email(), // Use email as the identifier
                 user.getPassword().password(),
                 authorities);

@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 @Component
+@ConditionalOnProperty(name = "tickit.duplicates.enabled", havingValue = "false", matchIfMissing = true)
 public class IssueReportCreatedForCoincidenceEventHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(IssueReportCreatedForCoincidenceEventHandler.class);

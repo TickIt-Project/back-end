@@ -6,8 +6,10 @@ import com.acme.tickit.tickitbackend.troubleshooting.domain.model.aggregates.Iss
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Severity;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Status;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -19,6 +21,15 @@ public interface IssueReportRepository extends JpaRepository<IssueReport, UUID> 
     Optional<IssueReport> findById(UUID id);
     List<IssueReport> findAllByCompanyId(CompanyID companyId);
     boolean existsById(UUID id);
+
+    @Transactional(readOnly = true)
+    Optional<TicketText> findByIdAndCompanyId_CompanyId(UUID id, UUID companyId);
+
+    @Transactional(readOnly = true)
+    List<TicketText> findByCompanyId_CompanyIdAndIdNotOrderByCreatedAtDescIdDesc(
+            UUID companyId, UUID id, Pageable pageable);
+
+    record TicketText(UUID id, String title, String description) {}
 
     @Query("""
     SELECT i FROM IssueReport i
