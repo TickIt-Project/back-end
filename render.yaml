@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: tickit-demo-backend
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: codex/render-demo
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: SUPABASE_POOLER_HOST
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
