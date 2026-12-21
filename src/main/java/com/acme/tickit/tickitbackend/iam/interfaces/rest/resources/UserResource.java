@@ -1,6 +1,7 @@
 package com.acme.tickit.tickitbackend.iam.interfaces.rest.resources;
 
 import java.util.UUID;
+import java.time.LocalDateTime;
 
 public record UserResource(
         UUID id,
@@ -13,6 +14,7 @@ public record UserResource(
         String companyName,
         UUID companyRoleId,
         String language,
-        String profileImageUrl
+        String profileImageUrl,
+        LocalDateTime createdAt
 ) {
 }

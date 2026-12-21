@@ -5,32 +5,26 @@ import com.acme.tickit.tickitbackend.shared.domain.model.valueobjects.Language;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.aggregates.IssueReport;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Severity;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Status;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface IssueReportRepository extends JpaRepository<IssueReport, UUID> {
+public interface IssueReportRepository extends JpaRepository<IssueReport, UUID>, JpaSpecificationExecutor<IssueReport> {
     Optional<IssueReport> findById(UUID id);
     List<IssueReport> findAllByCompanyId(CompanyID companyId);
     boolean existsById(UUID id);
 
-    @Query("""
-    SELECT i FROM IssueReport i
-    WHERE i.companyId.companyId = :companyId
-      AND (:title IS NULL OR LOWER(i.title) LIKE LOWER(CONCAT('%', :title, '%')))
-      AND (:assigneeId IS NULL OR i.assigneeId.userId = :assigneeId)
-      AND (:reporterId IS NULL OR i.reporterId.userId = :reporterId)
-      AND (:severity IS NULL OR i.severity = :severity)
-      AND (:status IS NULL OR i.status = :status)
-      AND (:screenLocationId IS NULL OR i.screenLocation.id = :screenLocationId)
-""")
-    List<IssueReport> findByFilters(
+    default List<IssueReport> findByFilters(
             UUID companyId,
             String title,
             UUID assigneeId,
@@ -38,7 +32,31 @@ public interface IssueReportRepository extends JpaRepository<IssueReport, UUID> 
             Severity severity,
             Status status,
             UUID screenLocationId
-    );
+    ) {
+        return findAll((root, query, criteria) -> {
+            List<Predicate> filters = new ArrayList<>();
+            filters.add(criteria.equal(root.get("companyId").get("companyId"), companyId));
+            if (title != null) {
+                filters.add(criteria.like(criteria.lower(root.get("title")), "%" + title.toLowerCase(Locale.ROOT) + "%"));
+            }
+            if (assigneeId != null) {
+                filters.add(criteria.equal(root.get("assigneeId").get("userId"), assigneeId));
+            }
+            if (reporterId != null) {
+                filters.add(criteria.equal(root.get("reporterId").get("userId"), reporterId));
+            }
+            if (severity != null) {
+                filters.add(criteria.equal(root.get("severity"), severity));
+            }
+            if (status != null) {
+                filters.add(criteria.equal(root.get("status"), status));
+            }
+            if (screenLocationId != null) {
+                filters.add(criteria.equal(root.get("screenLocation").get("id"), screenLocationId));
+            }
+            return criteria.and(filters.toArray(Predicate[]::new));
+        });
+    }
 
     List<IssueReport> findByCoincidenceAvailableTrueAndCompanyId_CompanyIdAndIdNot(
             UUID companyId,

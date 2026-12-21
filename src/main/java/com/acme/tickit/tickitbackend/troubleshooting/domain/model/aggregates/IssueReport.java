@@ -29,7 +29,6 @@ public class IssueReport extends AuditableAbstractAggregateRoot<IssueReport> {
     @Column(name = "title", length = 100)
     private String title;
 
-    @Lob
     @Column(columnDefinition = "TEXT", nullable = false)
     private String description;
 

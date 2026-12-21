@@ -18,7 +18,8 @@ public class UserResourceFromEntityAssembler {
                         ? entity.getCompanyRoleId().companyRoleId()
                         : null,
                 entity.getLanguage().name(),
-                entity.getProfileImageUrl()
+                entity.getProfileImageUrl(),
+                entity.getCreatedAt()
         );
     }
 }

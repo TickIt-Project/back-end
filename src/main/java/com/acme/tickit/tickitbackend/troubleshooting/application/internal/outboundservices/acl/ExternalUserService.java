@@ -25,11 +25,10 @@ public class ExternalUserService {
     }
 
     public Optional<CompanyRole> GetCompanyRoleByUserId(UUID userId) {
-        var user = this.userContextFacade.GetUserById(userId);
-        if (user.isEmpty()) return Optional.empty();
-        var companyRoleId = user.get().getCompanyRoleId().companyRoleId();
-        if (companyRoleId == null) return Optional.empty();
-        return companyRoleQueryService.handle(new GetCompanyRoleByIdQuery(companyRoleId));
+        return userContextFacade.GetUserById(userId)
+                .map(user -> user.getCompanyRoleId())
+                .map(role -> role.companyRoleId())
+                .flatMap(roleId -> companyRoleQueryService.handle(new GetCompanyRoleByIdQuery(roleId)));
     }
 
     public Optional<Language> getLanguageByUserId(UUID userId) {
