@@ -9,13 +9,17 @@ import com.acme.tickit.tickitbackend.iam.domain.model.valueobjects.PersonalData;
 import com.acme.tickit.tickitbackend.shared.domain.model.aggregates.AuditableAbstractAggregateRoot;
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.AccessLevel;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.UUID;
 
 @Getter
 @Setter
 @Entity
+@DynamicUpdate
 public class User extends AuditableAbstractAggregateRoot<User> {
 
     @Embedded
@@ -40,6 +44,11 @@ public class User extends AuditableAbstractAggregateRoot<User> {
 
     @Enumerated(EnumType.STRING)
     private Language language;
+
+    @Setter(AccessLevel.NONE)
+    @Column(name = "onboarding_completed", nullable = false)
+    @ColumnDefault("false")
+    private boolean onboardingCompleted;
 
     @Column(name = "profile_image_url")
     private String profileImageUrl;
@@ -70,6 +79,10 @@ public class User extends AuditableAbstractAggregateRoot<User> {
                 : null;
         this.language = Language.valueOf(command.language());
         this.profileImageUrl = command.profileImageUrl();
+    }
+
+    public void completeOnboarding() {
+        this.onboardingCompleted = true;
     }
 
     public void updatePassword(String newPassword) {

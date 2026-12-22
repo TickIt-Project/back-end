@@ -19,7 +19,8 @@ public class UserResourceFromEntityAssembler {
                         : null,
                 entity.getLanguage().name(),
                 entity.getProfileImageUrl(),
-                entity.getCreatedAt()
+                entity.getCreatedAt(),
+                entity.isOnboardingCompleted()
         );
     }
 }

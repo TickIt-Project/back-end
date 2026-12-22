@@ -6,6 +6,7 @@ import com.acme.tickit.tickitbackend.iam.application.internal.outboundservices.a
 import com.acme.tickit.tickitbackend.iam.domain.exceptions.*;
 import com.acme.tickit.tickitbackend.iam.domain.model.aggregates.User;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.CreateUserCommand;
+import com.acme.tickit.tickitbackend.iam.domain.model.commands.CompleteUserOnboardingCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.DeleteUserByIdCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.SignInCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.UpdateUserPasswordCommand;
@@ -98,6 +99,7 @@ public class UserCommandServiceImpl implements UserCommandService {
     }
 
     @Override
+    @Transactional
     public Optional<User> handle(UpdateUserPasswordCommand command) {
         User user = userRepository.findByCompany_IdAndId(command.tenantId(), command.userId())
                 .orElseThrow(() -> new UserNotFoundException(command.userId().toString()));
@@ -110,6 +112,17 @@ public class UserCommandServiceImpl implements UserCommandService {
             throw new UserNotSavedException(e.getMessage());
         }
         return Optional.of(user);
+    }
+
+    @Override
+    @Transactional
+    public void handle(CompleteUserOnboardingCommand command) {
+        var user = userRepository.findByPersonalData_Email(command.requesterEmail())
+                .orElseThrow(OnboardingAccessDeniedException::new);
+        if (!user.getId().equals(command.userId())) {
+            throw new OnboardingAccessDeniedException();
+        }
+        user.completeOnboarding();
     }
 
     @Override

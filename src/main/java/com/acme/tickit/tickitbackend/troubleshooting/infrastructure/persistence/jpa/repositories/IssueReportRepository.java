@@ -5,9 +5,11 @@ import com.acme.tickit.tickitbackend.shared.domain.model.valueobjects.Language;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.aggregates.IssueReport;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Severity;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Status;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -21,6 +23,11 @@ import java.util.UUID;
 @Repository
 public interface IssueReportRepository extends JpaRepository<IssueReport, UUID>, JpaSpecificationExecutor<IssueReport> {
     Optional<IssueReport> findById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select report from IssueReport report where report.id = :id")
+    Optional<IssueReport> findByIdForUpdate(UUID id);
+
     List<IssueReport> findAllByCompanyId(CompanyID companyId);
     boolean existsById(UUID id);
 

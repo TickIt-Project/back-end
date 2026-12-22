@@ -12,7 +12,8 @@ public class AuthenticatedUserResourceFromEntityAssembler {
                 user.getPersonalData().name(),
                 user.getPersonalData().email(),
                 token,
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                user.isOnboardingCompleted()
         );
     }
 }

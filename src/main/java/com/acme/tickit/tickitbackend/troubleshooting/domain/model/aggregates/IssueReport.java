@@ -130,6 +130,12 @@ public class IssueReport extends AuditableAbstractAggregateRoot<IssueReport> {
         this.assigneeId = new UserID(assigneeId);
     }
 
+    public void release() {
+        this.assigneeId = null;
+        this.status = Status.OPEN;
+        this.resolvedAt = null;
+    }
+
     public void updateImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
     }

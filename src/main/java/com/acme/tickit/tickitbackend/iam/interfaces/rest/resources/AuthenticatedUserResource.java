@@ -9,5 +9,6 @@ public record AuthenticatedUserResource(
         String username,
         String email,
         String token,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        boolean onboardingCompleted
 ) {}

@@ -1,5 +1,6 @@
 package com.acme.tickit.tickitbackend;
 
+import com.acme.tickit.tickitbackend.iam.application.internal.outboundservices.HashingService;
 import com.acme.tickit.tickitbackend.iam.domain.model.aggregates.Company;
 import com.acme.tickit.tickitbackend.iam.domain.model.aggregates.User;
 import com.acme.tickit.tickitbackend.iam.domain.model.valueobjects.Roles;
@@ -9,9 +10,12 @@ import com.acme.tickit.tickitbackend.iam.infrastructure.persistence.jpa.reposito
 import com.acme.tickit.tickitbackend.iam.infrastructure.tokens.jwt.services.TokenServiceImpl;
 import com.acme.tickit.tickitbackend.shared.domain.model.valueobjects.Language;
 import com.acme.tickit.tickitbackend.troubleshooting.infrastructure.persistence.jpa.configuration.LegacyIssueDescriptionMigration;
+import com.acme.tickit.tickitbackend.troubleshooting.domain.model.aggregates.IssueReport;
+import com.acme.tickit.tickitbackend.troubleshooting.infrastructure.persistence.jpa.repositories.IssueReportRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -49,6 +53,8 @@ class RenderDemoRegressionTests {
     @Autowired private UserRepository users;
     @Autowired private RoleRepository roles;
     @Autowired private TokenServiceImpl tokens;
+    @Autowired @Qualifier("hashingServiceImpl") private HashingService hashing;
+    @Autowired private IssueReportRepository issueReports;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcClient database;
     @Autowired private LegacyIssueDescriptionMigration migration;
@@ -108,6 +114,99 @@ class RenderDemoRegressionTests {
         var profile = call(request("/api/v1/users/" + author.getId(), token));
         assertThat(profile.statusCode()).isEqualTo(200);
         assertThat(mapper.readTree(profile.body()).path("createdAt").asText()).isNotBlank();
+    }
+
+    @Test
+    void assignedItUserCanReleaseActiveReportAndAnotherMemberCanTakeIt() throws Exception {
+        var company = companies.save(new Company("Release regression", null, null, false, false, "Release regression"));
+        var assignee = createItUser(company);
+        var otherMember = createItUser(company);
+        var assignedToken = tokens.generateToken(assignee.getPersonalData().email());
+        var otherToken = tokens.generateToken(otherMember.getPersonalData().email());
+        var report = issueReports.save(new IssueReport(company.getId(), "Release test", "Test report",
+                null, null, "MEDIUM", null, assignee.getId(), "", "ES"));
+        var path = "/api/v1/issue-reports/" + report.getId();
+        var assigneePath = path + "/assignee";
+        var release = "{\"assigneeId\":null}";
+
+        assertThat(patch(assigneePath, assignedToken, mapper.writeValueAsString(
+                Map.of("assigneeId", assignee.getId()))).statusCode()).isEqualTo(200);
+        assertThat(patch(path + "/status", assignedToken, "{\"status\":\"IN_PROGRESS\"}").statusCode()).isEqualTo(200);
+
+        for (var invalid : new String[]{"{}", "{\"assigneeId\":\"\"}", "{\"assigneeId\":\"not-a-uuid\"}",
+                "{\"assigneeId\":123}", "{\"assigneeId\":", "null"}) {
+            assertThat(patch(assigneePath, assignedToken, invalid).statusCode()).as(invalid).isEqualTo(400);
+        }
+        assertThat(patch(assigneePath, null, release).statusCode()).isEqualTo(401);
+        assertThat(patch(assigneePath, otherToken, release).statusCode()).isEqualTo(403);
+
+        var released = patch(assigneePath, assignedToken, release);
+        assertThat(released.statusCode()).as(released.body()).isEqualTo(200);
+        var releasedReport = mapper.readTree(released.body());
+        assertThat(releasedReport.path("assigneeId").isNull()).isTrue();
+        assertThat(releasedReport.path("status").asText()).isEqualTo("OPEN");
+        var persistedReport = issueReports.findById(report.getId()).orElseThrow();
+        assertThat(persistedReport.getAssigneeId()).isNull();
+        assertThat(persistedReport.getStatus().name()).isEqualTo("OPEN");
+        assertThat(patch(assigneePath, assignedToken, release).statusCode()).isEqualTo(409);
+
+        assertThat(patch(assigneePath, otherToken, mapper.writeValueAsString(
+                Map.of("assigneeId", otherMember.getId()))).statusCode()).isEqualTo(200);
+        for (var terminal : new String[]{"CLOSED", "CANCELLED"}) {
+            assertThat(patch(path + "/status", otherToken, mapper.writeValueAsString(Map.of("status", terminal)))
+                    .statusCode()).isEqualTo(200);
+            assertThat(patch(assigneePath, otherToken, release).statusCode()).isEqualTo(409);
+            assertThat(issueReports.findById(report.getId()).orElseThrow().getAssigneeId().userId())
+                    .isEqualTo(otherMember.getId());
+        }
+    }
+
+    @Test
+    void onboardingPersistsAcrossSignInsAndCanOnlyBeCompletedByItsOwner() throws Exception {
+        var company = companies.save(new Company("Onboarding regression", null, null, false, false, "Onboarding regression"));
+        var user = createItUser(company);
+        var otherUser = createItUser(company);
+        var signInBody = mapper.writeValueAsString(Map.of(
+                "email", user.getPersonalData().email(), "password", "demo-test-password"));
+        var signInPath = "/api/v1/authentication/sign-in";
+        var firstSignIn = call(jsonRequest(signInPath, null, "POST", signInBody));
+        assertThat(firstSignIn.statusCode()).as(firstSignIn.body()).isEqualTo(200);
+        var session = mapper.readTree(firstSignIn.body());
+        assertThat(session.path("onboardingCompleted")).isEqualTo(mapper.readTree("false"));
+
+        var token = session.path("token").asText();
+        var profile = "/api/v1/users/" + user.getId();
+        var onboarding = profile + "/onboarding";
+        assertThat(mapper.readTree(call(request(profile, token)).body()).path("onboardingCompleted")).isEqualTo(mapper.readTree("false"));
+        var complete = "{\"onboardingCompleted\":true}";
+        assertThat(patch(onboarding, null, complete).statusCode()).isEqualTo(401);
+        assertThat(patch("/api/v1/users/" + otherUser.getId() + "/onboarding", token, complete).statusCode()).isEqualTo(403);
+        for (var invalid : new String[]{"{}", "{\"onboardingCompleted\":false}", "{\"onboardingCompleted\":\"true\"}"}) {
+            assertThat(patch(onboarding, token, invalid).statusCode()).as(invalid).isEqualTo(400);
+        }
+
+        assertThat(patch(onboarding, token, complete).statusCode()).isEqualTo(204);
+        assertThat(patch(onboarding, token, complete).statusCode()).isEqualTo(204);
+        assertThat(mapper.readTree(call(request(profile, token)).body()).path("onboardingCompleted")).isEqualTo(mapper.readTree("true"));
+        var nextSignIn = call(jsonRequest(signInPath, null, "POST", signInBody));
+        assertThat(nextSignIn.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(nextSignIn.body()).path("onboardingCompleted")).isEqualTo(mapper.readTree("true"));
+        assertThat(users.findById(otherUser.getId()).orElseThrow().isOnboardingCompleted()).isFalse();
+    }
+
+    private User createItUser(Company company) {
+        return users.save(new User("IT regression", UUID.randomUUID() + "@example.test",
+                hashing.encode("demo-test-password"), false, roles.findByName(Roles.IT_MEMBER).orElseThrow(),
+                company, null, Language.ES));
+    }
+
+    private HttpResponse<String> patch(String path, String token, String body) throws Exception {
+        return call(jsonRequest(path, token, "PATCH", body));
+    }
+
+    private HttpRequest.Builder jsonRequest(String path, String token, String method, String body) {
+        return request(path, token).header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body));
     }
 
     private HttpRequest.Builder request(String path, String token) {

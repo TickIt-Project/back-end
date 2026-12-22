@@ -16,6 +16,7 @@ import com.acme.tickit.tickitbackend.troubleshooting.interfaces.rest.transform.C
 import com.acme.tickit.tickitbackend.troubleshooting.interfaces.rest.transform.UpdateIssueReportAssigneeCommandFromResourceAssembler;
 import com.acme.tickit.tickitbackend.troubleshooting.interfaces.rest.transform.UpdateIssueReportStatusCommandFromResourceAssembler;
 import com.acme.tickit.tickitbackend.shared.application.external.ImageStorageService;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -36,6 +37,7 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -128,19 +130,27 @@ public class IssueReportController {
     }
 
     @PatchMapping(value = "/{issueReportId}/assignee", consumes = APPLICATION_JSON_VALUE)
-    @Operation(summary = "Update issue report assignee", description = "Updates the assignee of a issue report. Body: { \"assigneeId\": \"uuid\" }")
+    @Operation(summary = "Update issue report assignee", description = "Pass an assignee UUID to assign the report, or explicit null to release your active report and reopen it.")
     @RequestBody(required = true, content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = UpdateIssueReportAssigneeResource.class)))
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Issue Report assignee updated"),
             @ApiResponse(responseCode = "400", description = "Invalid input"),
-            @ApiResponse(responseCode = "404", description = "Issue Report not found")
+            @ApiResponse(responseCode = "403", description = "Only the assigned IT member can release the report"),
+            @ApiResponse(responseCode = "404", description = "Issue Report or assignee not found"),
+            @ApiResponse(responseCode = "409", description = "Issue Report cannot be released in its current state")
     })
-    public ResponseEntity<IssueReportResource> updateIssueReportAssignee(@PathVariable UUID issueReportId, HttpServletRequest request) throws IOException {
-        UpdateIssueReportAssigneeResource resource = objectMapper.readValue(
-                StreamUtils.copyToString(request.getInputStream(), StandardCharsets.UTF_8),
-                UpdateIssueReportAssigneeResource.class);
-        if (resource == null) return ResponseEntity.badRequest().build();
-        var command = UpdateIssueReportAssigneeCommandFromResourceAssembler.toCommandFromResource(issueReportId, resource);
+    public ResponseEntity<IssueReportResource> updateIssueReportAssignee(
+            @PathVariable UUID issueReportId,
+            @org.springframework.web.bind.annotation.RequestBody JsonNode body,
+            Principal principal) {
+        UpdateIssueReportAssigneeResource resource;
+        try {
+            resource = UpdateIssueReportAssigneeResource.fromJson(body);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().build();
+        }
+        var command = UpdateIssueReportAssigneeCommandFromResourceAssembler.toCommandFromResource(
+                issueReportId, resource, principal.getName());
         var updateIssueReport = issueReportCommandService.handle(command);
         if (updateIssueReport.isEmpty()) return ResponseEntity.badRequest().build();
         var issueReportEntity = updateIssueReport.get();

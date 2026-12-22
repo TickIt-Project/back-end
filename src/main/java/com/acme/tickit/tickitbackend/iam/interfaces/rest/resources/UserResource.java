@@ -15,6 +15,7 @@ public record UserResource(
         UUID companyRoleId,
         String language,
         String profileImageUrl,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        boolean onboardingCompleted
 ) {
 }

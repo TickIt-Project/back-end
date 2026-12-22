@@ -14,6 +14,7 @@ import com.acme.tickit.tickitbackend.troubleshooting.domain.model.commands.Updat
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.events.IssueReportAssigneeChangedEvent;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.events.IssueReportCreatedForCoincidenceEvent;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.events.IssueReportStatusChangedEvent;
+import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.Status;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.model.valueobjects.connectionwords.ConnectionWords;
 import com.acme.tickit.tickitbackend.troubleshooting.domain.services.IssueReportCommandService;
 import com.acme.tickit.tickitbackend.troubleshooting.infrastructure.persistence.jpa.repositories.IssueReportRepository;
@@ -21,6 +22,7 @@ import com.acme.tickit.tickitbackend.troubleshooting.infrastructure.persistence.
 import jakarta.transaction.Transactional;
 import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -80,7 +82,7 @@ public class IssueReportCommandServiceImpl implements IssueReportCommandService 
     @Override
     @Transactional
     public Optional<IssueReport> handle(UpdateIssueReportStatusCommand command) {
-        IssueReport issueReport = issueReportRepository.findById(command.issueReportId())
+        IssueReport issueReport = issueReportRepository.findByIdForUpdate(command.issueReportId())
                 .orElseThrow(() -> new IssueReportNotFoundException(command.issueReportId().toString()));
         var previousStatus = issueReport.getStatus().name();
         try {
@@ -102,22 +104,44 @@ public class IssueReportCommandServiceImpl implements IssueReportCommandService 
     @Override
     @Transactional
     public Optional<IssueReport> handle(UpdateIssueReportAssigneeCommand command) {
-        IssueReport issueReport = issueReportRepository.findById(command.issueReportId())
+        IssueReport issueReport = issueReportRepository.findByIdForUpdate(command.issueReportId())
                 .orElseThrow(() -> new IssueReportNotFoundException(command.issueReportId().toString()));
-        if (!externalUserService.ExistsUserById(command.assigneeId()))
-            throw new AssigneeUserNotFoundException(command.assigneeId().toString());
         var previousAssigneeId = issueReport.getAssigneeId() != null
                 ? issueReport.getAssigneeId().userId()
                 : null;
-        try {
+        var previousStatus = issueReport.getStatus();
+        var companyId = issueReport.getCompanyId().companyId();
+        if (command.assigneeId() == null) {
+            if (previousAssigneeId == null) {
+                throw new IssueReportReleaseException("The issue report has no assignee", HttpStatus.CONFLICT);
+            }
+            if (!externalUserService.isCompanyItUser(previousAssigneeId, companyId, command.requesterEmail())) {
+                throw new IssueReportReleaseException("Only the assigned IT user can release the issue report",
+                        HttpStatus.FORBIDDEN);
+            }
+            if (previousStatus == Status.CLOSED || previousStatus == Status.CANCELLED) {
+                throw new IssueReportReleaseException("Closed or cancelled issue reports cannot be released",
+                        HttpStatus.CONFLICT);
+            }
+            issueReport.release();
+        } else {
+            if (!externalUserService.ExistsUserById(command.assigneeId())) {
+                throw new AssigneeUserNotFoundException(command.assigneeId().toString());
+            }
             issueReport.updateAssigneeId(command.assigneeId());
+        }
+        try {
             issueReportRepository.save(issueReport);
             eventPublisher.publishEvent(new IssueReportAssigneeChangedEvent(
                     issueReport.getId(),
-                    issueReport.getCompanyId().companyId(),
+                    companyId,
                     previousAssigneeId,
                     command.assigneeId()
             ));
+            if (issueReport.getStatus() != previousStatus) {
+                eventPublisher.publishEvent(new IssueReportStatusChangedEvent(
+                        issueReport.getId(), companyId, previousStatus.name(), issueReport.getStatus().name(), null));
+            }
         } catch (Exception e) {
             throw new IssueReportNotSavedException(e.getMessage());
         }
@@ -140,7 +164,7 @@ public class IssueReportCommandServiceImpl implements IssueReportCommandService 
     @Override
     @Transactional
     public Optional<IssueReport> handle(UpdateIssueReportImageCommand command) {
-        IssueReport issueReport = issueReportRepository.findById(command.issueReportId())
+        IssueReport issueReport = issueReportRepository.findByIdForUpdate(command.issueReportId())
                 .orElseThrow(() ->
                         new IssueReportNotFoundException(command.issueReportId().toString())
                 );

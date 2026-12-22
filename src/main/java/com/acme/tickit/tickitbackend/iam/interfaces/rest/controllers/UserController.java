@@ -1,6 +1,7 @@
 package com.acme.tickit.tickitbackend.iam.interfaces.rest.controllers;
 
 import com.acme.tickit.tickitbackend.iam.application.internal.commandservices.UploadUserProfileImageCommandService;
+import com.acme.tickit.tickitbackend.iam.domain.model.commands.CompleteUserOnboardingCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.DeleteUserByIdCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.commands.UploadUserProfileImageCommand;
 import com.acme.tickit.tickitbackend.iam.domain.model.queries.GetAllUsersQuery;
@@ -20,6 +21,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import tools.jackson.databind.JsonNode;
+
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -83,6 +87,23 @@ public class UserController {
                 .map(UserResourceFromEntityAssembler::toResourceFromEntity)
                 .toList();
         return ResponseEntity.ok(userResources);
+    }
+
+    @PatchMapping(value = "/{userId}/onboarding", consumes = APPLICATION_JSON_VALUE)
+    @Operation(summary = "Complete onboarding", description = "Send { \"onboardingCompleted\": true } for your own account.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Onboarding completed"),
+            @ApiResponse(responseCode = "400", description = "Expected onboardingCompleted to be true"),
+            @ApiResponse(responseCode = "403", description = "Cannot update another account")
+    })
+    public ResponseEntity<Void> completeOnboarding(
+            @PathVariable UUID userId, @RequestBody JsonNode body, Principal principal) {
+        var completed = body.path("onboardingCompleted");
+        if (!completed.isBoolean() || !completed.booleanValue()) {
+            return ResponseEntity.badRequest().build();
+        }
+        userCommandService.handle(new CompleteUserOnboardingCommand(userId, principal.getName()));
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping(value = "/{userId}/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
